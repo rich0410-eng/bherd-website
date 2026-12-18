@@ -42,6 +42,9 @@
   </div>
 
   <script>
+    // Set to true once the Herd app version that understands herd:// links is live in both stores.
+    var APP_LINK_ENABLED = false;
+
     (function () {
       var hash = window.location.hash || '';
       var params = new URLSearchParams(hash.replace(/^#/, ''));
@@ -57,6 +60,12 @@
       }
 
       var isPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (isPhone && !APP_LINK_ENABLED) {
+        document.getElementById('ok-text').textContent =
+          "Your email address is confirmed. Open Herd and log in to answer today's question.";
+        document.getElementById('ok-small').classList.add('hidden');
+        return;
+      }
       if (!isPhone) {
         document.getElementById('ok-text').textContent =
           "Your email address is confirmed. Open Herd on your phone and log in to answer today's question.";
