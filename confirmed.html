@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Herd UK — Email confirmed</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Barlow+Condensed:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --yellow: #f5c842; --black: #222220; --grey: #999999; --body-bg: #1a1a18; --card: #2a2a28; }
+    body { font-family: 'Barlow Condensed', sans-serif; background: var(--body-bg); color: #fff; min-height: 100vh;
+           display: flex; align-items: center; justify-content: center; padding: 2rem 1.25rem; text-align: center; }
+    .card { background: var(--card); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 2.25rem 1.75rem; max-width: 420px; width: 100%; }
+    img { width: 88px; height: 88px; margin-bottom: 1rem; }
+    .logo { font-family: 'Playfair Display', serif; font-size: 1.9rem; font-weight: 700; color: var(--yellow); letter-spacing: 6px; margin-bottom: 1.5rem; }
+    h1 { font-family: 'Playfair Display', serif; font-size: 1.5rem; margin-bottom: 0.75rem; }
+    p { color: rgba(255,255,255,0.65); font-size: 1.1rem; line-height: 1.45; letter-spacing: 0.5px; margin-bottom: 1.5rem; }
+    .btn { display: inline-block; background: var(--yellow); color: var(--black); font-weight: 700; font-size: 1.05rem; letter-spacing: 2px;
+           text-transform: uppercase; text-decoration: none; padding: 0.9rem 2rem; border-radius: 8px; }
+    .small { font-size: 0.95rem; color: var(--grey); margin: 1.25rem 0 0; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="herd-sheep.png" alt="" />
+    <div class="logo">HERD UK</div>
+
+    <div id="ok">
+      <h1>You're confirmed</h1>
+      <p id="ok-text">Your email address is confirmed. Head back to Herd to answer today's question.</p>
+      <a id="open-btn" class="btn hidden" href="herd://confirmed">Open Herd</a>
+      <p class="small" id="ok-small">If Herd doesn't open, open the app and log in.</p>
+    </div>
+
+    <div id="err" class="hidden">
+      <h1>This link has expired</h1>
+      <p>Confirmation links only work once and for a limited time. Open Herd and log in. If your email still isn't confirmed, sign up again to get a new link.</p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var hash = window.location.hash || '';
+      var params = new URLSearchParams(hash.replace(/^#/, ''));
+      // Remove the sign-in details from the address bar straight away.
+      if (hash && window.history && history.replaceState) {
+        history.replaceState(null, '', window.location.pathname);
+      }
+
+      if (params.get('error') || params.get('error_code')) {
+        document.getElementById('ok').classList.add('hidden');
+        document.getElementById('err').classList.remove('hidden');
+        return;
+      }
+
+      var isPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (!isPhone) {
+        document.getElementById('ok-text').textContent =
+          "Your email address is confirmed. Open Herd on your phone and log in to answer today's question.";
+        document.getElementById('ok-small').classList.add('hidden');
+        return;
+      }
+
+      var appLink = 'herd://confirmed' + (params.get('access_token') ? hash : '');
+      var btn = document.getElementById('open-btn');
+      btn.href = appLink;
+      btn.classList.remove('hidden');
+      // Try to open the app straight away; the button is there if the phone blocks it.
+      window.location.href = appLink;
+    })();
+  </script>
+</body>
+</html>
