@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Herd UK — Reset your password</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Barlow+Condensed:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --yellow: #f5c842; --black: #222220; --grey: #999999; --body-bg: #1a1a18; --card: #2a2a28; }
+    body { font-family: 'Barlow Condensed', sans-serif; background: var(--body-bg); color: #fff; min-height: 100vh;
+           display: flex; align-items: center; justify-content: center; padding: 2rem 1.25rem; text-align: center; }
+    .card { background: var(--card); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 2.25rem 1.75rem; max-width: 420px; width: 100%; }
+    img { width: 88px; height: 88px; margin-bottom: 1rem; }
+    .logo { font-family: 'Playfair Display', serif; font-size: 1.9rem; font-weight: 700; color: var(--yellow); letter-spacing: 6px; margin-bottom: 1.5rem; }
+    h1 { font-family: 'Playfair Display', serif; font-size: 1.5rem; margin-bottom: 0.75rem; }
+    p { color: rgba(255,255,255,0.65); font-size: 1.1rem; line-height: 1.45; letter-spacing: 0.5px; margin-bottom: 1.5rem; }
+    .btn { display: inline-block; background: var(--yellow); color: var(--black); font-weight: 700; font-size: 1.05rem; letter-spacing: 2px;
+           text-transform: uppercase; text-decoration: none; padding: 0.9rem 2rem; border-radius: 8px; }
+    .small { font-size: 0.95rem; color: var(--grey); margin: 1.25rem 0 0; }
+    .hidden { display: none !important; }
+    input { width: 100%; padding: 0.9rem 1rem; margin-bottom: 0.75rem; background: #333331; color: #fff; border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; font: inherit; font-size: 1.1rem; }
+    button.btn { border: 0; width: 100%; font-family: inherit; cursor: pointer; }
+    button.btn:disabled { opacity: 0.5; }
+    .msg { color: #ff8f8f; margin: 0.75rem 0 0; min-height: 1.4rem; }
+    label { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem; color: rgba(255,255,255,0.65); }
+    label input { width: auto; margin: 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="herd-sheep.png" alt="" />
+    <div class="logo">HERD UK</div>
+
+    <form id="ask">
+      <h1>Reset your password</h1>
+      <p id="ask-text">Enter the email address you use for Herd and we'll send you a link.</p>
+      <input type="email" id="email" placeholder="Email address" autocomplete="username" required>
+      <button class="btn" type="submit">Send link</button>
+    </form>
+
+    <div id="sent" class="hidden">
+      <h1>Check your email</h1>
+      <p>If there's a Herd account for that address, a reset link is on its way. Check your junk folder too, and use the newest email if you get more than one.</p>
+    </div>
+
+    <form id="change" class="hidden">
+      <h1>Choose a new password</h1>
+      <p>Use at least 6 characters, with a capital letter, a small letter and a number. Longer is safer.</p>
+      <input type="password" id="pw1" placeholder="New password" autocomplete="new-password" required>
+      <input type="password" id="pw2" placeholder="Type it again" autocomplete="new-password" required>
+      <label><input type="checkbox" id="show"> Show password</label>
+      <button class="btn" type="submit">Save password</button>
+    </form>
+
+    <div id="done" class="hidden">
+      <h1>Password changed</h1>
+      <p>You can now log in to Herd with your new password.</p>
+    </div>
+
+    <p class="msg" id="msg" role="alert"></p>
+  </div>
+
+  <script>
+    (function () {
+      var AUTH = 'https://eyzsnyuduokbanmxtbjj.supabase.co/auth/v1';
+      var KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5enNueXVkdW9rYmFubXh0YmpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ2MTYxMjMsImV4cCI6MjA5MDE5MjEyM30.ZaKTMtYwlhXc_yfo-Fuwh0O0EZqpRvf_S3bButD5Lys';
+      var $ = function (id) { return document.getElementById(id); };
+      var show = function (id) {
+        ['ask', 'sent', 'change', 'done'].forEach(function (x) { $(x).classList.toggle('hidden', x !== id); });
+        $('msg').textContent = '';
+      };
+      var hash = window.location.hash || '';
+      var params = new URLSearchParams(hash.replace(/^#/, ''));
+      // Remove the sign-in details from the address bar straight away.
+      if (hash) history.replaceState(null, '', window.location.pathname);
+
+      var token = params.get('type') === 'recovery' ? params.get('access_token') : null;
+      if (token) show('change');
+      else if (params.get('error') || params.get('error_code'))
+        $('ask-text').textContent = 'That link has expired or has already been used. Enter your email address and we\'ll send you a new one.';
+
+      function call(method, path, body, bearer) {
+        return fetch(AUTH + path, {
+          method: method,
+          headers: { 'apikey': KEY, 'Authorization': 'Bearer ' + (bearer || KEY), 'Content-Type': 'application/json' },
+          body: body ? JSON.stringify(body) : undefined
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j }; });
+        });
+      }
+      function submit(form, work) {
+        $(form).addEventListener('submit', function (e) {
+          e.preventDefault();
+          $('msg').textContent = '';
+          var b = $(form).querySelector('button');
+          b.disabled = true;
+          Promise.resolve().then(work).catch(function () {
+            $('msg').textContent = 'Something went wrong. Check your connection and try again.';
+          }).then(function () { b.disabled = false; });
+        });
+      }
+
+      submit('ask', function () {
+        var back = encodeURIComponent('https://bherd.uk/reset.html');
+        return call('POST', '/recover?redirect_to=' + back, { email: $('email').value.trim().toLowerCase() }).then(function (r) {
+          if (r.ok) return show('sent');
+          $('msg').textContent = r.status === 429 ? 'Too many attempts. Please wait a few minutes and try again.' : 'We could not send the link. Please try again.';
+        });
+      });
+
+      submit('change', function () {
+        var p = $('pw1').value;
+        if (p !== $('pw2').value) { $('msg').textContent = 'The two passwords do not match.'; return; }
+        if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}$/.test(p)) { $('msg').textContent = 'Use at least 6 characters, with a capital letter, a small letter and a number.'; return; }
+        return call('PUT', '/user', { password: p }, token).then(function (r) {
+          if (r.ok) {
+            $('pw1').value = $('pw2').value = '';
+            return call('POST', '/logout?scope=global', null, token).catch(function () {}).then(function () { token = null; show('done'); });
+          }
+          if (r.status === 401 || r.status === 403) {
+            show('ask');
+            $('ask-text').textContent = 'That link has expired. Enter your email address and we\'ll send you a new one.';
+            return;
+          }
+          $('msg').textContent = r.body.msg || r.body.message || 'Your password was not changed. Please try again.';
+        });
+      });
+
+      $('show').addEventListener('change', function () {
+        $('pw1').type = $('pw2').type = $('show').checked ? 'text' : 'password';
+      });
+    })();
+  </script>
+</body>
+</html>
