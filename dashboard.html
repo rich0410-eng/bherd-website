@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta name="robots" content="noindex">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>HERD UK — Data Dashboard</title>
@@ -640,22 +641,12 @@
   <a href="index.html" class="home-link">← Back to home</a>
 
   <div class="login-box">
-    <div class="login-tabs">
-      <button class="tab-btn active" onclick="setLoginType('client')">CLIENT</button>
-      <button class="tab-btn" onclick="setLoginType('admin')">ADMIN</button>
-    </div>
-
-    <div id="client-fields">
-      <input type="email" id="email" placeholder="Email address" autocomplete="email">
-      <input type="password" id="password" placeholder="Password">
-    </div>
-
-    <div id="admin-fields" style="display:none">
-      <input type="password" id="admin-pw" placeholder="Admin password">
-    </div>
-
+    <form id="login-form" onsubmit="event.preventDefault(); handleLogin();">
+      <input type="email" id="email" placeholder="Email address" autocomplete="username">
+      <input type="password" id="password" placeholder="Password" autocomplete="current-password">
     <div class="error-msg" id="login-error"></div>
-    <button class="btn-primary" onclick="handleLogin()">ENTER</button>
+    <button class="btn-primary" type="submit">LOG IN</button>
+    </form>
   </div>
 </div>
 
@@ -693,8 +684,12 @@
       <span class="filter-label">RELIGION</span>
       <div class="chip-grid" id="filter-religion"></div>
 
+      <span class="filter-label">SEXUALITY</span>
+      <div class="chip-grid" id="filter-sexuality"></div>
+
       <button class="clear-btn" onclick="clearFilters()">✕ CLEAR ALL FILTERS</button>
     </div>
+    <div class="error-msg" id="load-error"></div>
     <div class="results-grid" id="demo-results"></div>
   </div>
 
@@ -726,7 +721,6 @@
 <script>
 const SUPABASE_URL = 'https://eyzsnyuduokbanmxtbjj.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5enNueXVkdW9rYmFubXh0YmpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ2MTYxMjMsImV4cCI6MjA5MDE5MjEyM30.ZaKTMtYwlhXc_yfo-Fuwh0O0EZqpRvf_S3bButD5Lys';
-const ADMIN_PASSWORD = 'Reiss0707!!';
 
 const { createClient } = supabase;
 const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -739,61 +733,47 @@ const REGIONS     = ['London', 'South East', 'South West', 'East of England', 'M
 const ETHNICITIES = ['White British', 'European', 'Asian or Asian British', 'Black or Black British', 'Other', 'Prefer not to say'];
 const RELIGIONS   = ['No religion', 'Christian', 'Muslim', 'Hindu', 'Sikh', 'Jewish', 'Buddhist', 'Other', 'Prefer not to say'];
 
+const SEXUALITIES = ['Straight', 'Gay or Lesbian', 'Bisexual', 'Other', 'Prefer not to say'];
+
 let currentUser = null;
 let isAdmin = false;
 let allQuestions = [];
 let selectedQuestionId = null;
 let allVotes = [];
-let filters = { gender: [], age: [], region: [], ethnicity: [], religion: [] };
-let loginType = 'client';
+let breakdown = [];
+let filters = { gender: [], age: [], region: [], ethnicity: [], religion: [], sexuality: [] };
 
-function setLoginType(type) {
-  loginType = type;
-  document.querySelectorAll('.tab-btn').forEach((b, i) => {
-    b.classList.toggle('active', (i === 0 && type === 'client') || (i === 1 && type === 'admin'));
-  });
-  document.getElementById('client-fields').style.display = type === 'client' ? 'block' : 'none';
-  document.getElementById('admin-fields').style.display  = type === 'admin'  ? 'block' : 'none';
-  document.getElementById('login-error').textContent = '';
-}
+function esc(t) { const d = document.createElement("div"); d.textContent = t == null ? "" : t; return d.innerHTML; }
 
 async function handleLogin() {
   const err = document.getElementById('login-error');
   err.textContent = '';
-
-  if (loginType === 'admin') {
-    const pw = document.getElementById('admin-pw').value;
-    if (pw === ADMIN_PASSWORD) {
-      isAdmin = true;
-      showApp('ADMIN');
-    } else {
-      err.textContent = 'Incorrect password.';
-    }
-    return;
-  }
-
   const email    = document.getElementById('email').value.trim();
   const password = document.getElementById('password').value;
   if (!email || !password) { err.textContent = 'Please enter email and password.'; return; }
-
   const { data, error } = await db.auth.signInWithPassword({ email, password });
   if (error) { err.textContent = error.message; return; }
+  const { data: ok, error: adminErr } = await db.rpc('is_admin');
+  if (adminErr || ok !== true) {
+    await db.auth.signOut();
+    err.textContent = adminErr ? 'Could not check your access. Please try again.' : 'This account does not have dashboard access.';
+    return;
+  }
+  document.getElementById('password').value = '';
   currentUser = data.user;
-  isAdmin = false;
-  showApp(email);
+  isAdmin = true;
+  showApp();
 }
 
-function showApp(label) {
+async function showApp() {
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app').style.display = 'block';
-  document.getElementById('user-badge').textContent = isAdmin ? 'ADMIN' : label.toUpperCase();
+  document.getElementById('user-badge').textContent = 'ADMIN';
 
   const nav = document.getElementById('nav-buttons');
   nav.innerHTML = '';
 
-  const screens = isAdmin
-    ? [['demographics', 'DEMOGRAPHICS'], ['admin', 'QUESTIONS']]
-    : [['demographics', 'DEMOGRAPHICS'], ['archive', 'ARCHIVE']];
+  const screens = [['demographics', 'DEMOGRAPHICS'], ['archive', 'ARCHIVE'], ['admin', 'QUESTIONS']];
 
   screens.forEach(([id, lbl], i) => {
     const btn = document.createElement('button');
@@ -804,6 +784,7 @@ function showApp(label) {
   });
 
   showScreen('demographics');
+  await loadBreakdown();
   loadQuestions();
 }
 
@@ -815,6 +796,12 @@ function showScreen(id) {
   document.getElementById('screen-' + id).classList.add('active');
   if (id === 'archive') loadArchive();
   if (id === 'admin')   loadUpcoming();
+}
+
+async function loadBreakdown() {
+  const { data, error } = await db.rpc('admin_vote_breakdown');
+  breakdown = data || [];
+  document.getElementById('load-error').textContent = error ? 'Could not load votes: ' + error.message : '';
 }
 
 async function loadQuestions() {
@@ -840,6 +827,7 @@ function buildQuestionChips() {
   buildFilterChips('filter-region',    REGIONS,     'region');
   buildFilterChips('filter-ethnicity', ETHNICITIES, 'ethnicity');
   buildFilterChips('filter-religion',  RELIGIONS,   'religion');
+  buildFilterChips('filter-sexuality', SEXUALITIES, 'sexuality');
 }
 
 function buildFilterChips(containerId, options, filterKey) {
@@ -865,10 +853,7 @@ async function selectQuestion(id) {
   document.querySelectorAll('.q-chip').forEach((c, i) => {
     c.classList.toggle('selected', allQuestions[i].id === id);
   });
-  const { data } = await db.from('votes_with_profiles')
-    .select('vote, age_range, gender, region, ethnicity, religion')
-    .eq('question_id', id);
-  allVotes = data || [];
+  allVotes = breakdown.filter(v => v.question_id === id);
   renderDemoResults();
 }
 
@@ -916,22 +901,23 @@ function calcFilteredResults() {
   if (filters.region.length)    v = v.filter(x => filters.region.includes(x.region));
   if (filters.ethnicity.length) v = v.filter(x => filters.ethnicity.includes(x.ethnicity));
   if (filters.religion.length)  v = v.filter(x => filters.religion.includes(x.religion));
+  if (filters.sexuality.length) v = v.filter(x => filters.sexuality.includes(x.sexuality));
   return calcResults(v);
 }
 
 function calcResults(votes) {
-  const yes = votes.filter(v => v.vote === 'yes').length;
-  const no  = votes.filter(v => v.vote === 'no').length;
-  return { yes, no, total: votes.length };
+  const sum = arr => arr.reduce((t, v) => t + v.n, 0);
+  return { yes: sum(votes.filter(v => v.vote === 'yes')), no: sum(votes.filter(v => v.vote === 'no')), total: sum(votes) };
 }
 
 function clearFilters() {
-  filters = { gender: [], age: [], region: [], ethnicity: [], religion: [] };
+  filters = { gender: [], age: [], region: [], ethnicity: [], religion: [], sexuality: [] };
   buildFilterChips('filter-gender',    GENDERS,     'gender');
   buildFilterChips('filter-age',       AGES,        'age');
   buildFilterChips('filter-region',    REGIONS,     'region');
   buildFilterChips('filter-ethnicity', ETHNICITIES, 'ethnicity');
   buildFilterChips('filter-religion',  RELIGIONS,   'religion');
+  buildFilterChips('filter-sexuality', SEXUALITIES, 'sexuality');
   renderDemoResults();
 }
 
@@ -940,7 +926,8 @@ async function loadArchive() {
   el.innerHTML = '<div class="spinner">LOADING...</div>';
   const { data: questions } = await db.from('questions').select('*').order('active_date', { ascending: false });
   if (!questions || questions.length === 0) { el.innerHTML = '<div class="no-data">No questions yet.</div>'; return; }
-  const { data: votes } = await db.from('votes_with_profiles').select('question_id, vote, age_range, gender, region, ethnicity, religion');
+  await loadBreakdown();
+  const votes = breakdown;
   el.innerHTML = '';
   questions.forEach(q => {
     const qVotes = (votes || []).filter(v => v.question_id === q.id);
@@ -958,7 +945,7 @@ function buildArchiveCard(q, votes) {
     <div class="archive-card-header">
       <div>
         <div class="archive-date">${formatDate(q.active_date).toUpperCase()}</div>
-        <div class="archive-question">${q.question_text}</div>
+        <div class="archive-question">${esc(q.question_text)}</div>
         <div class="archive-votes">${overall.total} vote${overall.total !== 1 ? 's' : ''}</div>
       </div>
       <button class="archive-expand">+</button>
@@ -996,6 +983,7 @@ function buildDemoBreakdown(votes) {
     { label: 'REGION',    key: 'region',    options: REGIONS },
     { label: 'ETHNICITY', key: 'ethnicity', options: ETHNICITIES },
     { label: 'RELIGION',  key: 'religion',  options: RELIGIONS },
+    { label: 'SEXUALITY', key: 'sexuality', options: SEXUALITIES },
   ];
   let html = '<div class="demo-grid">';
   categories.forEach(({ label, key, options }) => {
@@ -1003,12 +991,13 @@ function buildDemoBreakdown(votes) {
     options.forEach(opt => {
       const subset = votes.filter(v => v[key] === opt);
       if (subset.length === 0) return;
-      const yPct = pct(subset.filter(v => v.vote === 'yes').length, subset.length);
+      const sub = calcResults(subset);
+      const yPct = pct(sub.yes, sub.total);
       html += `
         <div class="demo-mini-bar-row">
           <div class="demo-mini-label" title="${opt}">${opt}</div>
           <div class="demo-mini-track"><div class="demo-mini-fill-yes" style="width:${yPct}%"></div></div>
-          <div class="demo-mini-pct">${yPct}%</div>
+          <div class="demo-mini-pct" title="${sub.total} votes">${yPct}%</div>
         </div>`;
     });
     html += '</div>';
@@ -1025,11 +1014,30 @@ async function loadUpcoming() {
   el.innerHTML = data.map(q => `
     <div class="upcoming-item">
       <div class="upcoming-date">${formatDate(q.active_date).toUpperCase()}</div>
-      <div class="upcoming-text">${q.question_text}</div>
+      <div class="upcoming-text">${esc(q.question_text)}</div>
+      <button class="clear-btn" onclick="editQuestion('${q.id}')">EDIT</button>
+      <button class="clear-btn" onclick="deleteQuestion('${q.id}')">DELETE</button>
     </div>`).join('');
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   document.getElementById('new-date').value = tomorrow.toISOString().split('T')[0];
+}
+
+async function editQuestion(id) {
+  const { data } = await db.from('questions').select('question_text').eq('id', id).limit(1);
+  if (!data || !data[0]) return;
+  const text = prompt('Edit question', data[0].question_text);
+  if (text === null || !text.trim()) return;
+  const { data: saved, error } = await db.from('questions').update({ question_text: text.trim() }).eq('id', id).select('id');
+  document.getElementById('admin-error').textContent = error ? error.message : (saved.length ? '' : 'The change was not saved.');
+  loadUpcoming(); loadQuestions();
+}
+
+async function deleteQuestion(id) {
+  if (!confirm('Delete this question? Any votes on it will be deleted too. This cannot be undone.')) return;
+  const { data: gone, error } = await db.from('questions').delete().eq('id', id).select('id');
+  document.getElementById('admin-error').textContent = error ? error.message : (gone.length ? '' : 'The question was not deleted.');
+  loadUpcoming(); loadQuestions();
 }
 
 async function addQuestion() {
@@ -1042,7 +1050,7 @@ async function addQuestion() {
   const { error } = await db.from('questions').insert({ question_text: text, active_date: date });
   if (error) { err.textContent = error.message; return; }
   document.getElementById('new-question').value = '';
-  loadUpcoming();
+  loadUpcoming(); loadQuestions();
 }
 
 function pct(val, total) { return total > 0 ? Math.round((val / total) * 100) : 0; }
@@ -1057,14 +1065,13 @@ async function signOut() {
   isAdmin = false;
   allQuestions = [];
   allVotes = [];
-  filters = { gender: [], age: [], region: [], ethnicity: [], religion: [] };
+  breakdown = [];
+  filters = { gender: [], age: [], region: [], ethnicity: [], religion: [], sexuality: [] };
   document.getElementById('app').style.display = 'none';
   document.getElementById('login-screen').style.display = 'flex';
   document.getElementById('email').value = '';
   document.getElementById('password').value = '';
-  document.getElementById('admin-pw').value = '';
   document.getElementById('login-error').textContent = '';
-  setLoginType('client');
 }
 </script>
 </body>
